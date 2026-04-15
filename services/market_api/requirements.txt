@@ -1,0 +1,5 @@
+fastapi
+uvicorn
+pytrends
+praw
+python-dotenv
