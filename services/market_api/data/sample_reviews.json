@@ -1,0 +1,23 @@
+[
+  {
+    "app_name": "FocusFlow",
+    "rating": 2,
+    "title": "Good idea, poor execution",
+    "text": "I really wanted this to work for my daily planning but the reminders are unreliable and I miss meetings. I wish there was a simple calendar sync that actually worked. Too expensive for what you get.",
+    "url": "https://example.com/reviews/1"
+  },
+  {
+    "app_name": "FocusFlow",
+    "rating": 1,
+    "title": "Refund please",
+    "text": "The onboarding is confusing and I still don't know where to set habits. Feels like the app was rushed. I need something that just works out of the box.",
+    "url": "https://example.com/reviews/2"
+  },
+  {
+    "app_name": "PhotoBook Pro",
+    "rating": 3,
+    "title": "Photographers will be frustrated",
+    "text": "I'm trying to hire photographers for events through this marketplace and the matching is terrible. I use spreadsheets now to track leads because the CRM here doesn't help in real situations.",
+    "url": "https://example.com/reviews/3"
+  }
+]

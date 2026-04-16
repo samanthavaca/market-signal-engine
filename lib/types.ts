@@ -8,7 +8,7 @@ export interface InterestPoint {
 export interface NamedValue {
   query?: string;
   region?: string;
-  value: number;
+  value?: number;
 }
 
 export interface RelatedQueriesBlock {
@@ -24,54 +24,59 @@ export interface TrendsPayload {
   keyword?: string;
   timeframe?: string;
   error: string | null;
+  partialNotes?: string[];
 }
 
-export interface PainPointInsight {
+export interface PhraseItem {
+  phrase: string;
+}
+
+export interface DemandSignals {
+  trends: TrendsPayload;
+  autocomplete: PhraseItem[];
+  relatedSearches: PhraseItem[];
+  customerQuestions: PhraseItem[];
+  autocompleteError?: string | null;
+}
+
+export interface ExampleInsight {
   label: string;
   count: number;
   percent: number;
+  examples: string[];
 }
 
-export interface DesireInsight {
-  text: string;
+export interface DesireRow {
+  label: string;
   count: number;
   percent: number;
+  examples: string[];
 }
 
-export interface JobInsight {
+export interface JobRow {
   statement: string;
   count: number;
+  percent: number;
+  examples: string[];
 }
 
-export interface WorkaroundInsight {
-  text: string;
+export interface AlternativeRow {
+  workaround: string;
   count: number;
   percent: number;
+  examples: string[];
 }
 
-export interface EmotionInsight {
+export interface EmotionRow {
   emotion: string;
-  strength: number;
   count: number;
+  strength: number;
+  examples: string[];
 }
 
 export interface CustomerQuote {
   text: string;
-  tag: "pain" | "desire";
-}
-
-export interface RedditInsights {
-  totalPosts: number;
-  totalComments: number;
-  totalSentencesAnalyzed?: number;
-  painPoints: PainPointInsight[];
-  desires: DesireInsight[];
-  jobs: JobInsight[];
-  willingnessToPay: { count: number; intensity: number };
-  workarounds: WorkaroundInsight[];
-  emotions: EmotionInsight[];
-  quotes: CustomerQuote[];
-  redditError?: string | null;
+  tag: "pain" | "desire" | "complaint";
 }
 
 export interface OpportunityScore {
@@ -79,19 +84,41 @@ export interface OpportunityScore {
   explanation: string;
 }
 
-export interface ScoreComponents {
-  trendsStrength: number;
+export interface ScoreComponentsV2 {
+  searchDemand: number;
   painIntensity: number;
   desireFrequency: number;
-  wtpSignals: number;
+  solutionDissatisfaction: number;
+}
+
+export interface SourceStatus {
+  id?: string;
+  recordsContributing?: number;
+  error?: string | null;
+  path?: string;
+  note?: string | null;
+}
+
+export interface AnalyzeMeta {
+  totalSentencesAnalyzed?: number;
+  totalRecordsIn?: number;
+  sourceMix?: Record<string, number>;
 }
 
 export interface AnalyzeResponse {
   query: string;
-  trends: TrendsPayload;
-  reddit: RedditInsights;
+  demandSignals: DemandSignals;
+  painPoints: ExampleInsight[];
+  desires: DesireRow[];
+  jobsToBeDone: JobRow[];
+  solutionComplaints: ExampleInsight[];
+  alternatives: AlternativeRow[];
+  emotions: EmotionRow[];
+  quotes: CustomerQuote[];
   opportunityScore: OpportunityScore;
-  scoreComponents?: ScoreComponents;
+  scoreComponents?: ScoreComponentsV2;
+  meta?: AnalyzeMeta;
+  sourcesStatus: SourceStatus[];
   warnings: string[];
 }
 

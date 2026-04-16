@@ -1,31 +1,30 @@
 # Market Signal Engine
 
-Personal MVP for **idea validation**: combines **Google Trends** (demand over time, related queries, regions) with **discussion text** mined via Reddit’s **official Data API** (PRAW) to surface pain points, desires, jobs-to-be-done style phrases, willingness-to-pay language, workarounds, emotions, and quotes. Includes a simple **opportunity score** heuristic.
+Personal MVP for **customer discovery**: modular sources normalize into one schema, then a **rule-based** engine extracts pains, desires, JTBD-style outcomes, solution complaints, workarounds, emotions, and quotes — plus **Google Trends** demand and **search intent** (autocomplete + related queries). **No Reddit, no LLM.**
 
-- **Frontend:** Next.js (App Router), TypeScript, Tailwind, Recharts — `app/`, `components/`, `lib/types.ts`
-- **Backend:** FastAPI in `services/market_api/` — `main.py`, `trends.py` (pytrends), `reddit_client.py` (PRAW), `analysis.py` (rule-based NLP)
+## Backend layout (`services/market_api/`)
 
-Reddit access is **read-only search** over public posts/comments; credentials live in `services/market_api/.env` (not committed). Copy from `services/market_api/.env.example` and root `.env.example`.
+| Module | Role |
+|--------|------|
+| [`main.py`](services/market_api/main.py) | Orchestrates sources → `analyze_customer_intelligence` → JSON report |
+| [`normalizer.py`](services/market_api/normalizer.py) | `normalize_record(source, text, type, metadata)` |
+| [`source_google.py`](services/market_api/source_google.py) | Trends (`trends.py`) + Google Suggest autocomplete (best-effort) |
+| [`source_reviews.py`](services/market_api/source_reviews.py) | JSON/CSV-style **file** ingest (`MSE_REVIEWS_JSON` or `data/sample_reviews.json`) |
+| [`source_youtube.py`](services/market_api/source_youtube.py) | File-based **YouTube-style** comments (`MSE_YOUTUBE_JSON` or sample) |
+| [`source_forums.py`](services/market_api/source_forums.py) | File-based Q&amp;A threads (`MSE_FORUMS_JSON` or sample) |
+| [`analysis.py`](services/market_api/analysis.py) | Cross-source sentence analysis + opportunity score |
+| [`query_relevance.py`](services/market_api/query_relevance.py) | Query–text alignment for customer-intent focus |
+| [`trends.py`](services/market_api/trends.py) | pytrends with retries / pacing |
+| [`http_utils.py`](services/market_api/http_utils.py) | HTTPS with `certifi` |
 
-## Run locally
+Copy [`services/market_api/.env.example`](services/market_api/.env.example) → `.env` and set optional paths. Never commit secrets.
 
-**API** (from `services/market_api/`):
+## Run
 
-```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn main:app --reload
-```
+**API:** `cd services/market_api && pip install -r requirements.txt && uvicorn main:app --reload`
 
-**Web** (from repo root):
+**Web:** `npm install && npm run dev` (repo root). Optional `MARKET_API_URL` if API is not `http://127.0.0.1:8000`.
 
-```bash
-npm install
-npm run dev
-```
+## Manual data for reviews / YouTube / forums
 
-Optional: set `MARKET_API_URL` in `.env` if the API is not at `http://127.0.0.1:8000`.
-
-## Reddit API usage (transparency)
-
-The code that calls Reddit is in [`services/market_api/reddit_client.py`](services/market_api/reddit_client.py) (fetch) and [`services/market_api/main.py`](services/market_api/main.py) (HTTP entrypoint). The Next.js app proxies to this API via [`app/api/analyze/route.ts`](app/api/analyze/route.ts).
+Drop JSON arrays under `services/market_api/data/` (samples included) or point env vars at your own files. See field expectations in each `source_*.py` module docstring.

@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Market Signal Engine",
   description:
-    "Google Trends plus Reddit-derived customer discovery — local MVP for idea validation.",
+    "Search intent, Trends, and file-based customer text — local MVP for founder discovery.",
 };
 
 export default function RootLayout({

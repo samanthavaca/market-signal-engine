@@ -7,7 +7,7 @@ import type { AnalyzeResponse, NamedValue } from "@/lib/types";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
-function mergeRelated(rq: AnalyzeResponse["trends"]["relatedQueries"]): NamedValue[] {
+function mergeRelated(rq: AnalyzeResponse["demandSignals"]["trends"]["relatedQueries"]): NamedValue[] {
   const top = (rq?.top ?? []).map((r) => ({ query: r.query, value: r.value }));
   const rising = (rq?.rising ?? []).map((r) => ({ query: r.query, value: r.value }));
   const seen = new Set<string>();
@@ -62,15 +62,18 @@ export function ResultsClient({ query }: { query: string }) {
     };
   }, [query]);
 
-  const related = useMemo(() => (data ? mergeRelated(data.trends.relatedQueries) : []), [data]);
+  const relatedFromTrends = useMemo(
+    () => (data ? mergeRelated(data.demandSignals.trends.relatedQueries) : []),
+    [data],
+  );
 
   if (loading) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-16 text-center text-zinc-600 dark:text-zinc-400">
         <p className="text-lg font-medium text-zinc-900 dark:text-zinc-100">
-          Pulling live trends and Reddit discussions…
+          Pulling demand signals and customer text…
         </p>
-        <p className="mt-2 text-sm">This can take a few seconds.</p>
+        <p className="mt-2 text-sm">Google Trends can take 15–30s when rate limits are tight.</p>
       </div>
     );
   }
@@ -78,16 +81,11 @@ export function ResultsClient({ query }: { query: string }) {
   if (err || !data) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <p className="text-lg font-medium text-red-700 dark:text-red-300">
-          {err || "No data"}
-        </p>
+        <p className="text-lg font-medium text-red-700 dark:text-red-300">{err || "No data"}</p>
         <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
-          Start the Python API with{" "}
-          <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-900">
-            uvicorn main:app --reload
-          </code>{" "}
-          from <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-900">services/market_api</code> and
-          set <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-900">MARKET_API_URL</code> if needed.
+          Start the API with{" "}
+          <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-900">uvicorn main:app --reload</code>{" "}
+          from <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-900">services/market_api</code>.
         </p>
         <Link
           href="/"
@@ -99,8 +97,8 @@ export function ResultsClient({ query }: { query: string }) {
     );
   }
 
-  const { trends, reddit, opportunityScore, scoreComponents, warnings } = data;
-  const redditLocked = reddit.redditError === "reddit_credentials_missing";
+  const { demandSignals, opportunityScore, scoreComponents, warnings, meta, sourcesStatus } = data;
+  const trends = demandSignals.trends;
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 px-4 py-10">
@@ -116,9 +114,17 @@ export function ResultsClient({ query }: { query: string }) {
             {data.query}
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
-            Live Google Trends plus Reddit-derived customer language — rule-based signals for
-            same-day discovery (not generative AI).
+            Customer discovery from search intent, reviews, YouTube-style comments, and forum Q&amp;A — rule-based
+            signals for founders (no LLM).
           </p>
+          {meta?.sourceMix ? (
+            <p className="mt-2 text-xs text-zinc-500">
+              Sentences analyzed: {meta.totalSentencesAnalyzed ?? 0} · Records in: {meta.totalRecordsIn ?? 0} · Mix:{" "}
+              {Object.entries(meta.sourceMix)
+                .map(([k, v]) => `${k}:${v}`)
+                .join(", ")}
+            </p>
+          ) : null}
         </div>
         <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/80 px-5 py-4 text-right dark:border-emerald-900/60 dark:bg-emerald-950/40">
           <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-200">
@@ -150,15 +156,15 @@ export function ResultsClient({ query }: { query: string }) {
       {scoreComponents ? (
         <InsightCard
           title="How the score breaks down"
-          subtitle="Weights: 30% trends strength · 30% pain intensity · 20% desire frequency · 20% willingness to pay"
+          subtitle="30% search demand · 30% pain · 20% desire · 20% solution dissatisfaction"
         >
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {(
               [
-                ["Trends strength", scoreComponents.trendsStrength],
+                ["Search demand", scoreComponents.searchDemand],
                 ["Pain intensity", scoreComponents.painIntensity],
                 ["Desire frequency", scoreComponents.desireFrequency],
-                ["WTP signals", scoreComponents.wtpSignals],
+                ["Solution dissatisfaction", scoreComponents.solutionDissatisfaction],
               ] as const
             ).map(([label, v]) => (
               <MeterRow key={label} label={label} percent={Math.min(100, v)} />
@@ -168,155 +174,223 @@ export function ResultsClient({ query }: { query: string }) {
       ) : null}
 
       <InsightCard
-        title="Market demand (Google Trends)"
-        subtitle="Interest over the last ~3 months where available"
+        title="Demand signals"
+        subtitle="Google Trends + search intent (autocomplete & related phrasing)"
         badge={trends.direction}
       >
         <TrendChart data={trends.interestOverTime} direction={trends.direction} />
         {trends.error ? (
-          <p className="mt-3 text-sm text-amber-800 dark:text-amber-200">Trends note: {trends.error}</p>
+          <p className="mt-3 text-sm text-amber-800 dark:text-amber-200">Trends: {trends.error}</p>
+        ) : null}
+        {!trends.error && trends.partialNotes && trends.partialNotes.length > 0 ? (
+          <ul className="mt-3 list-inside list-disc text-sm text-amber-800/95 dark:text-amber-200/90">
+            {trends.partialNotes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        ) : null}
+        {demandSignals.autocompleteError ? (
+          <p className="mt-2 text-xs text-zinc-500">Autocomplete: {demandSignals.autocompleteError}</p>
         ) : null}
       </InsightCard>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <InsightCard title="Related searches" subtitle="Merged rising + top queries">
-          {related.length ? (
+      <div className="grid gap-6 lg:grid-cols-3">
+        <InsightCard title="Autocomplete-style phrases" subtitle="From Google suggest (unofficial endpoint)">
+          {demandSignals.autocomplete.length ? (
             <ul className="space-y-2 text-sm">
-              {related.map((r) => (
+              {demandSignals.autocomplete.map((p) => (
                 <li
-                  key={r.query}
-                  className="flex items-center justify-between gap-2 rounded-lg bg-zinc-50 px-3 py-2 dark:bg-zinc-900/60"
+                  key={p.phrase}
+                  className="rounded-lg bg-zinc-50 px-3 py-2 dark:bg-zinc-900/60"
                 >
-                  <span className="font-medium text-zinc-800 dark:text-zinc-100">{r.query}</span>
-                  <span className="tabular-nums text-zinc-500">{r.value}</span>
+                  {p.phrase}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">No related queries returned.</p>
+            <p className="text-sm text-zinc-500">No suggestions returned.</p>
           )}
         </InsightCard>
-
-        <InsightCard title="Top regions" subtitle="Relative interest by region">
-          {trends.regions.length ? (
+        <InsightCard title="Related searches (Trends)" subtitle="Merged rising + top where available">
+          {relatedFromTrends.length ? (
             <ul className="space-y-2 text-sm">
-              {trends.regions.map((r) => (
-                <li key={r.region}>
-                  <MeterRow label={r.region} percent={Math.min(100, r.value)} />
+              {relatedFromTrends.map((r) => (
+                <li
+                  key={r.query}
+                  className="flex justify-between gap-2 rounded-lg bg-zinc-50 px-3 py-2 dark:bg-zinc-900/60"
+                >
+                  <span>{r.query}</span>
+                  <span className="tabular-nums text-zinc-500">{r.value ?? "—"}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">No regional breakdown returned.</p>
+            <p className="text-sm text-zinc-500">No related queries.</p>
+          )}
+        </InsightCard>
+        <InsightCard title="Customer questions (heuristic)" subtitle="Question-shaped autocomplete / related text">
+          {demandSignals.customerQuestions.length ? (
+            <ul className="space-y-2 text-sm">
+              {demandSignals.customerQuestions.map((p) => (
+                <li key={p.phrase} className="rounded-lg bg-zinc-50 px-3 py-2 dark:bg-zinc-900/60">
+                  {p.phrase}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-zinc-500">None detected from current suggestions.</p>
           )}
         </InsightCard>
       </div>
 
-      <InsightCard
-        title="Pain points (from Reddit)"
-        subtitle={
-          redditLocked
-            ? "Reddit not queried — add API credentials in services/market_api/.env"
-            : `Sampled ${reddit.totalPosts} posts · ${reddit.totalComments} comments`
-        }
-      >
-        {reddit.painPoints.length ? (
-          <div className="space-y-3">
-            {reddit.painPoints.map((p) => (
-              <MeterRow key={p.label} label={p.label} percent={p.percent} count={p.count} />
+      <InsightCard title="Top regions (Trends)" subtitle="Relative interest where available">
+        {trends.regions.length ? (
+          <ul className="space-y-2 text-sm">
+            {trends.regions.map((r) => (
+              <li key={r.region}>
+                <MeterRow label={r.region} percent={Math.min(100, r.value)} />
+              </li>
             ))}
-          </div>
+          </ul>
         ) : (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            {redditLocked
-              ? "Configure Reddit OAuth (script app) to unlock discussion mining."
-              : "No clear pain clusters in this sample — try a more specific problem phrase."}
-          </p>
+          <p className="text-sm text-zinc-500">No regional breakdown.</p>
+        )}
+      </InsightCard>
+
+      <InsightCard title="Customer pain points" subtitle="Frustration clusters with supporting lines">
+        {data.painPoints.length ? (
+          <ul className="space-y-6">
+            {data.painPoints.map((p) => (
+              <li key={p.label}>
+                <MeterRow label={p.label} percent={p.percent} count={p.count} />
+                {p.examples?.length ? (
+                  <ul className="mt-2 space-y-1 border-l-2 border-zinc-200 pl-3 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+                    {p.examples.map((ex) => (
+                      <li key={ex.slice(0, 40)}>“{ex}”</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-zinc-500">No pain clusters — broaden the query or add review/comment JSON.</p>
         )}
       </InsightCard>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <InsightCard title="Customer desires" subtitle="Explicit “I want / need / wish…” language">
-          {reddit.desires.length ? (
-            <div className="space-y-3">
-              {reddit.desires.map((d) => (
-                <MeterRow key={d.text} label={d.text} percent={d.percent} count={d.count} />
+        <InsightCard title="Customer desires" subtitle="Explicit want / need language">
+          {data.desires.length ? (
+            <ul className="space-y-4">
+              {data.desires.map((d) => (
+                <li key={d.label}>
+                  <MeterRow label={d.label} percent={d.percent} count={d.count} />
+                  {d.examples?.length ? (
+                    <ul className="mt-1 space-y-1 pl-2 text-xs text-zinc-600 dark:text-zinc-400">
+                      {d.examples.map((ex) => (
+                        <li key={ex.slice(0, 36)}>“{ex}”</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
               ))}
-            </div>
+            </ul>
           ) : (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">No desire phrases detected.</p>
+            <p className="text-sm text-zinc-500">No desire phrases detected.</p>
           )}
         </InsightCard>
-
-        <InsightCard title="Jobs to be done" subtitle="Inferred outcomes people are pursuing">
-          {reddit.jobs.length ? (
+        <InsightCard title="Jobs to be done" subtitle="What people are trying to accomplish">
+          {data.jobsToBeDone.length ? (
             <ol className="list-decimal space-y-3 pl-5 text-sm leading-relaxed text-zinc-800 dark:text-zinc-100">
-              {reddit.jobs.map((j) => (
+              {data.jobsToBeDone.map((j) => (
                 <li key={j.statement}>
                   <span>{j.statement}</span>
-                  <span className="ml-2 text-xs text-zinc-500">×{j.count}</span>
+                  <span className="ml-2 text-xs text-zinc-500">{j.percent}% · ×{j.count}</span>
+                  {j.examples?.length ? (
+                    <p className="mt-1 text-xs italic text-zinc-500">e.g. “{j.examples[0]?.slice(0, 120)}…”</p>
+                  ) : null}
                 </li>
               ))}
             </ol>
           ) : (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">No JTBD-style phrases detected.</p>
+            <p className="text-sm text-zinc-500">No JTBD-style statements detected.</p>
           )}
         </InsightCard>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <InsightCard
-          title="Willingness to pay"
-          subtitle="Heuristic intensity from pay/buy language"
-          badge={`${reddit.willingnessToPay.count} hits`}
-        >
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">
-            Intensity index:{" "}
-            <span className="font-semibold tabular-nums">{reddit.willingnessToPay.intensity}</span>{" "}
-            (weighted by phrase strength in the rule engine).
-          </p>
-          {reddit.willingnessToPay.count === 0 ? (
-            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-              No explicit payment intent language in this slice.
-            </p>
-          ) : null}
-        </InsightCard>
-
-        <InsightCard title="Current solutions & workarounds" subtitle="What people say they use today">
-          {reddit.workarounds.length ? (
-            <div className="space-y-3">
-              {reddit.workarounds.map((w) => (
-                <MeterRow key={w.text} label={w.text} percent={w.percent} count={w.count} />
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">No workaround patterns detected.</p>
-          )}
-        </InsightCard>
-      </div>
-
-      <InsightCard title="Emotional signals" subtitle="Strength is scaled within this sample (0–100)">
-        {reddit.emotions.length ? (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {reddit.emotions.map((e) => (
-              <MeterRow
-                key={e.emotion}
-                label={e.emotion}
-                percent={e.strength}
-                count={e.count}
-              />
+      <InsightCard
+        title="Existing solution complaints"
+        subtitle="Gaps, UX issues, trust — especially from reviews & comments"
+      >
+        {data.solutionComplaints.length ? (
+          <ul className="space-y-5">
+            {data.solutionComplaints.map((s) => (
+              <li key={s.label}>
+                <MeterRow label={s.label} percent={s.percent} count={s.count} />
+                {s.examples?.length ? (
+                  <ul className="mt-2 space-y-1 border-l-2 border-amber-200/80 pl-3 text-xs text-zinc-600 dark:border-amber-900/50 dark:text-zinc-400">
+                    {s.examples.map((ex) => (
+                      <li key={ex.slice(0, 40)}>“{ex}”</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
             ))}
-          </div>
+          </ul>
         ) : (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">No dominant emotional words found.</p>
+          <p className="text-sm text-zinc-500">No solution complaint clusters.</p>
         )}
       </InsightCard>
 
-      <InsightCard
-        title="Customer quotes"
-        subtitle="Verbatim lines that read as pain or desire — useful for product decisions"
-      >
-        <QuoteList quotes={reddit.quotes} />
+      <InsightCard title="Current alternatives & workarounds" subtitle="What people say they use instead">
+        {data.alternatives.length ? (
+          <ul className="space-y-3">
+            {data.alternatives.map((a) => (
+              <li key={a.workaround}>
+                <MeterRow label={a.workaround} percent={a.percent} count={a.count} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-zinc-500">No workaround patterns.</p>
+        )}
+      </InsightCard>
+
+      <InsightCard title="Emotional signals" subtitle="Strength is scaled within this sample (0–100)">
+        {data.emotions.length ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {data.emotions.map((e) => (
+              <div key={e.emotion}>
+                <MeterRow label={e.emotion} percent={e.strength} count={e.count} />
+                {e.examples?.length ? (
+                  <p className="mt-1 pl-1 text-xs text-zinc-500">“{e.examples[0]?.slice(0, 140)}…”</p>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-zinc-500">No dominant emotions.</p>
+        )}
+      </InsightCard>
+
+      <InsightCard title="High-signal customer quotes" subtitle="Pain, desire, or product complaint — for copy & product decisions">
+        <QuoteList quotes={data.quotes} />
+      </InsightCard>
+
+      <InsightCard title="Sources used this run" subtitle="Modular pipeline — extend with live APIs when ready">
+        <ul className="space-y-2 text-sm">
+          {sourcesStatus.map((s) => (
+            <li key={s.id ?? "?"} className="rounded-lg bg-zinc-50 px-3 py-2 dark:bg-zinc-900/60">
+              <span className="font-medium capitalize">{s.id}</span>: {s.recordsContributing ?? 0} snippets
+              {s.error ? <span className="ml-2 text-amber-700 dark:text-amber-300">({s.error})</span> : null}
+              {s.path ? (
+                <span className="mt-1 block truncate text-xs text-zinc-500" title={s.path}>
+                  {s.path}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
       </InsightCard>
     </div>
   );

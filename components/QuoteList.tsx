@@ -4,8 +4,8 @@ export function QuoteList({ quotes }: { quotes: CustomerQuote[] }) {
   if (!quotes.length) {
     return (
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        No strong pain or desire quotes surfaced in the sampled threads. Try a different
-        phrasing or ensure Reddit credentials are configured.
+        No high-signal quotes matched this query. Try a broader phrase, add curated JSON under
+        services/market_api/data/, or wait if Google Trends is rate-limiting.
       </p>
     );
   }
@@ -21,7 +21,11 @@ export function QuoteList({ quotes }: { quotes: CustomerQuote[] }) {
             “{q.text}”
           </p>
           <p className="mt-1 text-xs font-medium uppercase tracking-wide text-zinc-500">
-            {q.tag === "pain" ? "Pain signal" : "Desire signal"}
+            {q.tag === "pain"
+              ? "Pain signal"
+              : q.tag === "complaint"
+                ? "Solution complaint"
+                : "Desire signal"}
           </p>
         </li>
       ))}
